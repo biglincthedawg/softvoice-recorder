@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>SoftVoice Recorder</title>
+<style>
+  :root { color-scheme: light dark; --accent: #1a73e8; --rec: #c62828; --ok: #2e7d32; }
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; line-height: 1.4; }
+  #progress { font-size: 18px; opacity: 0.8; margin: 0; }
+  #sentence { font-size: 30px; font-weight: 600; margin: 16px 0 8px; min-height: 3.6em; }
+  #take { font-size: 18px; color: var(--ok); min-height: 1.4em; margin: 0 0 12px; }
+  #meter { height: 18px; background: rgba(128, 128, 128, 0.25); border-radius: 9px; overflow: hidden; }
+  #meterBar { height: 100%; width: 0; background: var(--accent); }
+  #elapsed { font-size: 18px; margin: 4px 0 12px; font-variant-numeric: tabular-nums; }
+  button { font-size: 22px; min-height: 56px; padding: 0 20px; margin: 6px 6px 6px 0; border-radius: 12px;
+           border: 1px solid rgba(128, 128, 128, 0.5); background: transparent; color: inherit; }
+  button:disabled { opacity: 0.4; }
+  #record { display: block; width: 100%; min-height: 84px; font-size: 30px; font-weight: 600;
+            background: var(--rec); color: #fff; border: none; }
+  #status { font-size: 20px; min-height: 1.5em; }
+  .tip { font-size: 17px; opacity: 0.8; }
+  hr { margin: 20px 0; border: none; border-top: 1px solid rgba(128, 128, 128, 0.4); }
+</style>
+</head>
+<body>
+<p id="progress">Loading…</p>
+<p id="sentence"></p>
+<p id="take"></p>
+<div id="meter" aria-hidden="true"><div id="meterBar"></div></div>
+<p id="elapsed" aria-hidden="true">0.0 s</p>
+<button id="record" type="button">Record</button>
+<div>
+  <button id="play" type="button">Play</button>
+  <button id="back" type="button">Back</button>
+  <button id="next" type="button">Next</button>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<hr>
+<button id="save" type="button">Save recordings (0 new)</button>
+<button id="saveAll" type="button">Save all again</button>
+<button id="free" type="button">Free up space</button>
+<p class="tip">Hold the phone about a hand's width from your mouth. Read the way you normally talk. Take a break whenever you need one.</p>
+<script type="module" src="app.js"></script>
+</body>
+</html>
