@@ -2,12 +2,13 @@
 import { SENTENCES } from './sentences.js';
 import {
   TARGET_RATE, MIN_SECONDS, MAX_SECONDS, SILENT_PEAK,
-  floatTo16, peakAbs, encodeWav, makeZip, takeName, metadataCsv, localDate, firstUnrecorded,
+  floatTo16, peakAbs, encodeWav, makeZip, takeName, metadataCsv, localDate, firstUnrecorded, nextUnrecorded,
 } from './core.js';
 
 const MSG = {
   blocked: "Microphone is blocked. Allow it in the browser's site settings, then reload.",
-  hidden: 'Recording stopped because the screen turned off. Please redo this sentence.',
+  hidden: 'Recording stopped because the screen turned off or the page was hidden. Please redo this sentence.',
+  saved: "Saved ✓ Here's the next one.",
   saveFailed: "Couldn't save. Tap Save recordings, then Free up space.",
   tooShort: 'Too short. Tap Record and read the sentence.',
   silent: 'No sound picked up. Check that the microphone is allowed.',
@@ -21,8 +22,8 @@ const WORKLET = `registerProcessor('tap', class extends AudioWorkletProcessor {
 });`;
 
 const el = (id) => document.getElementById(id);
-const ui = Object.fromEntries(['progress', 'sentence', 'take', 'meterBar', 'elapsed', 'record', 'play', 'back',
-  'next', 'status', 'save', 'saveAll', 'free'].map((id) => [id, el(id)]));
+const ui = Object.fromEntries(['progress', 'sentence', 'take', 'meterBar', 'elapsed', 'mic', 'record', 'recordLabel',
+  'play', 'back', 'next', 'status', 'save', 'saveAll', 'free', 'listCount', 'list'].map((id) => [id, el(id)]));
 const say = (msg) => { ui.status.textContent = msg; };
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -32,6 +33,7 @@ let pos = 0;
 let stream;
 let ctx;
 let capture = null; // {source, node, chunks, startedAt, timer}
+let starting = false; // between pressing Record and the mic delivering audio
 let level = 0;
 let audio;
 
@@ -90,11 +92,50 @@ function render() {
   ui.save.disabled = fresh === 0;
   ui.saveAll.disabled = !all.some((t) => t.wav);
   ui.free.disabled = !all.some((t) => t.wav && t.exported);
-  const busy = capture !== null;
+  const busy = capture !== null || starting;
   ui.play.disabled = busy || !take?.wav;
   ui.back.disabled = busy || pos === 0;
   ui.next.disabled = busy || done;
-  ui.record.disabled = !db || done;
+  ui.record.disabled = !db || done || starting;
+  renderList();
+}
+
+// ---------- sentence list ----------
+const items = SENTENCES.map((s, i) => {
+  const li = document.createElement('li');
+  const b = Object.assign(document.createElement('button'), { type: 'button' });
+  const mark = Object.assign(document.createElement('span'), { className: 'mark' });
+  b.append(Object.assign(document.createElement('span'), { className: 'n', textContent: s.id }), mark,
+    Object.assign(document.createElement('span'), { textContent: s.text }));
+  b.onclick = () => {
+    if (capture || starting) return; // a take belongs to the sentence it started on
+    pos = i;
+    say('');
+    render();
+  };
+  li.append(b);
+  return { li, b, mark };
+});
+ui.list.append(...items.map((x) => x.li));
+let listPos = -1;
+
+function renderList() {
+  ui.listCount.textContent = `Done: ${takes.size} of ${SENTENCES.length}`;
+  items.forEach(({ li, b, mark }, i) => {
+    const done = takes.has(SENTENCES[i].id);
+    li.classList.toggle('done', done);
+    mark.textContent = done ? '✓' : '';
+    if (i === pos) b.setAttribute('aria-current', 'true');
+    else b.removeAttribute('aria-current');
+  });
+  const cur = items[pos]?.li;
+  if (!cur || pos === listPos) return;
+  listPos = pos;
+  // Scroll only the list (scrollIntoView would also jump the whole page on a phone, where the list is at the bottom).
+  const box = ui.list;
+  if (cur.offsetTop < box.scrollTop || cur.offsetTop + cur.offsetHeight > box.scrollTop + box.clientHeight) {
+    box.scrollTop = cur.offsetTop - box.clientHeight / 3;
+  }
 }
 
 function drawMeter() {
@@ -112,20 +153,33 @@ function drawMeter() {
 async function openMic() {
   if (stream) return;
   stream = await navigator.mediaDevices.getUserMedia({ audio: MIC });
+  // Chrome records from the system default mic; naming it shows at once if that's the webcam and not the headset.
+  ui.mic.textContent = `Microphone: ${stream.getAudioTracks()[0]?.label || 'unnamed'}`;
   ctx = new AudioContext();
   await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })));
   navigator.storage?.persist?.(); // ask the browser not to evict recordings under storage pressure
 }
 
+// While the mic starts, nothing may redraw the page into a state that allows a second start.
 async function start() {
+  starting = true;
+  try {
+    await begin();
+  } finally {
+    starting = false;
+    render();
+  }
+}
+
+async function begin() {
   ui.record.disabled = true;
-  ui.record.textContent = 'Starting…';
+  ui.recordLabel.textContent = 'Starting…';
   say('');
   try {
     await openMic();
     await ctx.resume();
   } catch (err) {
-    ui.record.textContent = 'Record';
+    ui.recordLabel.textContent = 'Record';
     render();
     say(err?.name === 'NotAllowedError' ? MSG.blocked : `Microphone error: ${err?.message ?? err}`);
     return;
@@ -151,13 +205,13 @@ async function start() {
     node.port.onmessage = null;
     source.disconnect();
     node.disconnect();
-    ui.record.textContent = 'Record';
+    ui.recordLabel.textContent = 'Record';
     render();
     say(MSG.noAudio);
     return;
   }
   capture = { source, node, chunks, startedAt: performance.now(), timer: setTimeout(() => stop(), MAX_SECONDS * 1000) };
-  ui.record.textContent = 'Stop';
+  ui.recordLabel.textContent = 'Stop';
   render();
   requestAnimationFrame(drawMeter);
 }
@@ -170,7 +224,7 @@ async function stop(discardMessage) {
   source.disconnect();
   node.disconnect();
   capture = null;
-  ui.record.textContent = 'Record';
+  ui.recordLabel.textContent = 'Record';
   ui.record.disabled = true; // until the take is processed
   try {
     if (discardMessage) {
@@ -186,10 +240,14 @@ async function stop(discardMessage) {
       say(MSG.silent);
       return;
     }
-    const sentence = SENTENCES[pos];
+    const at = pos;
+    const sentence = SENTENCES[at];
     const wav = encodeWav(floatTo16(await resample(samples, rate)), TARGET_RATE);
     const take = { id: sentence.id, text: sentence.text, split: sentence.split, wav, recordedAt: new Date().toISOString(), exported: false };
-    if (await commit([take])) say('Saved ✓ Tap Next when you are ready.');
+    if (await commit([take])) {
+      pos = nextUnrecorded(SENTENCES, new Set(takes.keys()), at);
+      say(MSG.saved);
+    }
   } finally {
     render();
   }
@@ -274,6 +332,26 @@ ui.free.onclick = freeSpace;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && capture) stop(MSG.hidden);
 });
+
+// Keys for a PC: Space = Record/Stop, arrows = Back/Next, P = Play. Each acts only when its button is enabled.
+const press = (button) => { if (!button.disabled) button.click(); };
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.code === 'Space') {
+    e.preventDefault(); // Space always means Record, never "press the focused button"
+    if (!e.repeat) press(ui.record); // holding the key down must not stop the take it started
+  } else if (e.code === 'ArrowRight') {
+    e.preventDefault();
+    press(ui.next);
+  } else if (e.code === 'ArrowLeft') {
+    e.preventDefault();
+    press(ui.back);
+  } else if (e.code === 'KeyP') {
+    press(ui.play);
+  }
+});
+// A focused button is pressed on Space keyup, so cancel that too.
+document.addEventListener('keyup', (e) => { if (e.code === 'Space') e.preventDefault(); });
 
 try {
   db = await openDb();

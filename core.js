@@ -125,3 +125,13 @@ export function firstUnrecorded(sentences, recordedIds) {
   const i = sentences.findIndex((s) => !recordedIds.has(s.id));
   return i === -1 ? sentences.length : i;
 }
+
+// After a take at index `from`: the next sentence without a take, wrapping to the start, so a redo
+// of an early sentence returns him to where he was. sentences.length when all are recorded.
+export function nextUnrecorded(sentences, recordedIds, from) {
+  for (let step = 1; step <= sentences.length; step++) {
+    const i = (from + step) % sentences.length;
+    if (!recordedIds.has(sentences[i].id)) return i;
+  }
+  return sentences.length;
+}

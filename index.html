@@ -14,7 +14,7 @@
   #meter { height: 18px; background: rgba(128, 128, 128, 0.25); border-radius: 9px; overflow: hidden; }
   #meterBar { height: 100%; width: 0; background: var(--accent); }
   #elapsed { font-size: 18px; margin: 4px 0 12px; font-variant-numeric: tabular-nums; }
-  button { font-size: 22px; min-height: 56px; padding: 0 20px; margin: 6px 6px 6px 0; border-radius: 12px;
+  button { font-family: inherit; font-size: 22px; min-height: 56px; padding: 0 20px; margin: 6px 6px 6px 0; border-radius: 12px;
            border: 1px solid rgba(128, 128, 128, 0.5); background: transparent; color: inherit; }
   button:disabled { opacity: 0.4; }
   #record { display: block; width: 100%; min-height: 84px; font-size: 30px; font-weight: 600;
@@ -22,26 +22,57 @@
   #status { font-size: 20px; min-height: 1.5em; }
   .tip { font-size: 17px; opacity: 0.8; }
   hr { margin: 20px 0; border: none; border-top: 1px solid rgba(128, 128, 128, 0.4); }
+  #mic { font-size: 16px; opacity: 0.85; margin: 0 0 8px; min-height: 1.3em; }
+  kbd { font: inherit; font-size: 0.65em; font-weight: 400; border: 1px solid currentColor; border-radius: 5px;
+        padding: 0 0.35em; margin-left: 0.4em; opacity: 0.8; vertical-align: middle; }
+  #record kbd { opacity: 1; } /* full white keeps contrast on the red button */
+  @media (hover: none) { kbd { display: none; } } /* no keyboard on a phone */
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  /* Sentence list: below everything on a phone, a scrolling column beside the sentence on a monitor. */
+  #side { margin-top: 24px; }
+  #listCount { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+  #list { list-style: none; margin: 0; padding: 0; position: relative; }
+  #list button { display: grid; grid-template-columns: 3.2ch 1.4em minmax(0, 1fr); gap: 8px; align-items: baseline;
+                 width: 100%; min-height: 44px; margin: 0; padding: 8px 10px; border: none; border-radius: 8px;
+                 font-size: 18px; text-align: left; }
+  #list .n { opacity: 0.85; text-align: right; font-variant-numeric: tabular-nums; }
+  #list .mark { color: var(--ok); font-weight: 700; }
+  #list button[aria-current="true"] { outline: 3px solid var(--accent); outline-offset: -3px;
+                                      background: rgba(26, 115, 232, 0.12); }
+  @media (min-width: 1000px) {
+    body { max-width: 1240px; display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 40px; align-items: start; }
+    #sentence { font-size: 40px; }
+    #side { margin-top: 0; position: sticky; top: 16px; height: calc(100vh - 32px); display: flex; flex-direction: column; }
+    #list { flex: 1; overflow-y: auto; }
+  }
 </style>
 </head>
 <body>
+<main id="main">
 <p id="progress">Loading…</p>
 <p id="sentence"></p>
 <p id="take"></p>
 <div id="meter" aria-hidden="true"><div id="meterBar"></div></div>
 <p id="elapsed" aria-hidden="true">0.0 s</p>
-<button id="record" type="button">Record</button>
+<p id="mic"></p>
+<button id="record" type="button"><span id="recordLabel">Record</span><kbd>Space</kbd></button>
 <div>
-  <button id="play" type="button">Play</button>
-  <button id="back" type="button">Back</button>
-  <button id="next" type="button">Next</button>
+  <button id="play" type="button">Play<kbd>P</kbd></button>
+  <button id="back" type="button">Back<kbd>←</kbd></button>
+  <button id="next" type="button">Next<kbd>→</kbd></button>
 </div>
 <p id="status" role="status" aria-live="polite"></p>
 <hr>
 <button id="save" type="button">Save recordings (0 new)</button>
 <button id="saveAll" type="button">Save all again</button>
 <button id="free" type="button">Free up space</button>
-<p class="tip">Hold the phone about a hand's width from your mouth. Read the way you normally talk. Take a break whenever you need one.</p>
+<p class="tip">Keep the microphone in the same spot each time (on a phone, about a hand's width from your mouth). Read the way you normally talk. Take a break whenever you need one.</p>
+</main>
+<aside id="side" aria-label="All sentences">
+<p id="listCount"></p>
+<ol id="list"></ol>
+</aside>
 <script type="module" src="app.js"></script>
 </body>
 </html>
